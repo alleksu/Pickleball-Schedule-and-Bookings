@@ -1,0 +1,10 @@
+{
+  "name": "sideout-picklehub",
+  "private": true,
+  "dependencies": {
+    "@netlify/blobs": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

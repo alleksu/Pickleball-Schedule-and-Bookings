@@ -1,0 +1,323 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#141a18">
+<title>Sideout Picklehub | Pickleball Courts in Samboan</title>
+<meta name="description" content="Book pickleball courts at Sideout Picklehub in Ponong, Poblacion, Samboan, Cebu. See live availability and message us on Facebook.">
+<link rel="icon" type="image/jpeg" href="logo.jpg">
+<link rel="apple-touch-icon" href="logo.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar" id="topbar">
+  <div class="wrap topbar__inner">
+    <a class="brand" href="#" data-nav="home" aria-label="Sideout Picklehub home">
+      <span class="brand__mark"><img src="logo.jpg" alt="Sideout Picklehub logo"></span>
+      <span class="brand__txt"><b id="brandName">Sideout Picklehub</b><span>Samboan, Cebu</span></span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="#book" data-scroll="book">Book a court</a>
+      <a href="#courts" data-scroll="courts">Courts</a>
+      <a href="#location" data-scroll="location">Find us</a>
+      <a href="#" data-nav="dates">All dates</a>
+    </nav>
+    <div class="tb-actions">
+      <span class="pill sync-pill" id="syncPill" style="display:none"></span>
+      <a class="btn btn--ghost tb-org no-print" href="#" data-nav="organizer" id="orgLink">Organizer</a>
+      <button class="btn btn--solid" type="button" data-act="book-now">Book Now</button>
+      <button class="icon-btn hamb" id="hamb" type="button" data-act="menu" aria-label="Menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-menu" id="mobileMenu">
+    <a href="#book" data-scroll="book">Book a court</a>
+    <a href="#courts" data-scroll="courts">Courts</a>
+    <a href="#location" data-scroll="location">Find us</a>
+    <a href="#" data-nav="dates">All dates</a>
+    <a href="#" data-nav="organizer" id="orgLinkMobile">Organizer</a>
+  </div>
+</header>
+
+<main id="appMain">
+  <div id="view-home">
+    <section class="hero" id="homeHero">
+      <div class="wrap hero__grid">
+        <div class="hero__left">
+          <span class="eyebrow"><span class="dot"></span>Pickleball in Samboan, Cebu</span>
+          <h1 class="hero__title">Your next game,<br><span class="hl">ready when you are.</span></h1>
+          <p class="lede" id="heroLede">Play. Book. Repeat.</p>
+          <div class="hero__cta-row">
+            <button class="btn btn--solid btn--lg" type="button" data-act="book-now">Book a court</button>
+            <a class="btn btn--ghost btn--lg" href="#location" data-scroll="location">How to get here</a>
+          </div>
+          <div class="trust">
+            <div class="trust__item"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 16.9 6.2 19.9l1.1-6.5L2.6 8.8l6.5-.9z"/></svg><span><b>2</b> courts</span></div>
+            <div class="trust__item"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg><span><b>6 AM – 12 MN</b> open</span></div>
+            <div class="trust__item"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 11-9 11S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg><span>Samboan, Cebu</span></div>
+          </div>
+        </div>
+        <div class="hero__media">
+          <div class="collage">
+            <div class="collage__main"><img src="70e2f961-edb8-40eb-bd7b-244a9e693ff4.jfif" alt="Sideout Picklehub courts" class="collage__img"></div>
+            <div class="collage__card collage__card--float">
+              <div class="cc-label">Hourly rate</div>
+              <div class="cc-price">₱300 <small>/ hr</small></div>
+              <div class="cc-sub">6:00 AM – 4:00 PM</div>
+              <div class="cc-price cc-price--alt">₱350 <small>/ hr</small></div>
+              <div class="cc-sub">4:00 PM – 12:00 MN</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--search" id="book">
+      <div class="wrap">
+        <div class="command" role="search" aria-label="Find an open court">
+          <div class="cmd-field cmd-date">
+            <label class="cmd-label" for="findDate">Date</label>
+            <input id="findDate" type="date">
+          </div>
+          <div class="cmd-sep"></div>
+          <div class="cmd-field cmd-when">
+            <span class="cmd-label">When</span>
+            <div class="chips" id="whenChips">
+              <button type="button" class="chip on" data-when="any">Any time</button>
+              <button type="button" class="chip" data-when="morning">Morning</button>
+              <button type="button" class="chip" data-when="afternoon">Afternoon</button>
+              <button type="button" class="chip" data-when="evening">Evening</button>
+            </div>
+          </div>
+          <button type="button" class="btn btn--solid btn--lg cmd-go" id="findCourtBtn" data-act="find-court">
+            <span>Find an open court</span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+        <p class="cmd-note" id="findNote">Pick a date to see which courts are open.</p>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top:26px">
+      <div class="wrap">
+        <div class="services">
+          <a class="svc" href="#book" data-scroll="book">
+            <span class="svc__ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.5 8.5h17M3.5 15.5h17M12 3v18"/></svg></span>
+            <span class="svc__name">Book a Court</span>
+            <span class="svc__stat">2 courts</span>
+          </a>
+          <a class="svc" href="#public-schedule" data-scroll="book">
+            <span class="svc__ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>
+            <span class="svc__name">Live Schedule</span>
+            <span class="svc__stat">See availability</span>
+          </a>
+          <a class="svc" href="#" data-act="contact">
+            <span class="svc__ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg></span>
+            <span class="svc__name">Message Us</span>
+            <span class="svc__stat">On Facebook</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="public-schedule" id="public-schedule">
+      <div class="wrap">
+        <div class="public-schedule__head">
+          <div>
+            <span class="eyebrow"><span class="dot"></span>Live availability</span>
+            <h2 class="public-schedule__title">Book a court</h2>
+            <p class="public-schedule__lede">See what's open and what's booked. Tap a free slot to message us for a booking.</p>
+          </div>
+          <div class="ps-head-actions">
+            <button class="btn btn--ghost btn--sm" type="button" data-act="full-live">Full screen board</button>
+            <a href="#" class="public-schedule__page-link" data-nav="dates">All dates <span aria-hidden="true">&rarr;</span></a>
+          </div>
+        </div>
+        <div id="schedule-container" class="schedule-shell">
+          <div class="schedule-toolbar">
+            <div id="schedule-date-nav" class="schedule-date-nav"></div>
+            <div class="schedule-meta">
+              <span class="pill pill--soft" id="scheduleDateLabel"></span>
+              <span class="pill pill--soft" id="scheduleClock"></span>
+            </div>
+          </div>
+          <div id="schedule-grid" class="schedule-grid-wrap"></div>
+          <div id="schedule-legend" class="schedule-legend">
+            <span class="leg"><i class="lg lg--open"></i>Open</span>
+            <span class="leg"><i class="lg lg--booked"></i>Booked</span>
+            <span class="leg"><i class="lg lg--live"></i>Live now</span>
+            <span class="leg leg--note">Rates: ₱300/hr (6AM–4PM) · ₱350/hr (4PM–12MN)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="courts" style="padding-top:14px">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <span class="eyebrow"><span class="dot"></span>Our courts</span>
+            <h2 class="sec-title">Pick your court</h2>
+            <p class="sec-lede">Two pickleball courts ready for play in Samboan, Cebu.</p>
+          </div>
+        </div>
+        <div class="court-filter-note" id="court-filter-note" hidden></div>
+        <div class="courts mode-grid" id="courts-grid">
+          <article class="court" data-court-id="1">
+            <div class="court__media">
+              <img class="court__media-img" src="74bbe5b3-e4c2-42eb-a895-78b620a670d1.jfif" alt="Court 1 at Sideout Picklehub" loading="lazy">
+              <span class="court__badge">Court 1</span>
+            </div>
+            <div class="court__body">
+              <div class="court__head">
+                <h3 class="court__name">Court 1</h3>
+                <div class="court__kind">Outdoor &bull; Pickleball</div>
+              </div>
+              <div class="court__amen"><span>Open play</span><span>Booking</span></div>
+              <div class="court__avail" id="courtAvail1"></div>
+              <div class="court__foot">
+                <div class="court__price"><b>₱300</b><span>/ hour (day)</span></div>
+                <button class="btn btn--solid btn--sm" type="button" data-act="book-court" data-court="Court 1">Book</button>
+              </div>
+            </div>
+          </article>
+          <article class="court" data-court-id="2">
+            <div class="court__media">
+              <img class="court__media-img" src="d50f884c-a311-44ea-adc9-4b852d7f303a.jfif" alt="Court 2 at Sideout Picklehub" loading="lazy">
+              <span class="court__badge">Court 2</span>
+            </div>
+            <div class="court__body">
+              <div class="court__head">
+                <h3 class="court__name">Court 2</h3>
+                <div class="court__kind">Outdoor &bull; Pickleball</div>
+              </div>
+              <div class="court__amen"><span>Open play</span><span>Booking</span></div>
+              <div class="court__avail" id="courtAvail2"></div>
+              <div class="court__foot">
+                <div class="court__price"><b>₱300</b><span>/ hour (day)</span></div>
+                <button class="btn btn--solid btn--sm" type="button" data-act="book-court" data-court="Court 2">Book</button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="location">
+      <div class="wrap location-grid">
+        <div>
+          <span class="eyebrow"><span class="dot"></span>Find us</span>
+          <h2 class="sec-title">Come play in Samboan</h2>
+          <p class="sec-lede">Drop by the courts or message us on Facebook to reserve a slot.</p>
+          <div class="info-cards">
+            <div class="info-card">
+              <div class="info-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 11-9 11S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
+              <div><div class="info-label">Address</div><div class="info-val">Ponong, Poblacion, Samboan, Cebu</div></div>
+            </div>
+            <div class="info-card">
+              <div class="info-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></div>
+              <div><div class="info-label">Hours</div><div class="info-val">6:00 AM – 12:00 MN daily</div></div>
+            </div>
+            <div class="info-card">
+              <div class="info-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg></div>
+              <div><div class="info-label">Contact</div><div class="info-val"><a href="#" data-act="contact" id="fbLinkText">Message us on Facebook</a></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="location-aside">
+          <div class="aside-card">
+            <div class="aside-card__top">
+              <span class="eyebrow"><span class="dot"></span>Rates</span>
+              <h3>Simple hourly pricing</h3>
+            </div>
+            <div class="rate-list">
+              <div class="rate-row"><span class="rate-time">6:00 AM – 4:00 PM</span><span class="rate-price">₱300 <small>/ hour</small></span></div>
+              <div class="rate-row"><span class="rate-time">4:00 PM – 12:00 MN</span><span class="rate-price">₱350 <small>/ hour</small></span></div>
+            </div>
+            <p class="muted small">A booking that crosses 4:00 PM is split by the hourly rate.</p>
+            <button class="btn btn--solid" type="button" data-act="book-now" style="width:100%;margin-top:14px">Book a court</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--about" id="about">
+      <div class="wrap about-wrap">
+        <div>
+          <span class="eyebrow"><span class="dot"></span>About</span>
+          <h2 class="sec-title">Sideout Picklehub</h2>
+          <p class="sec-lede" id="aboutTag">Court Schedule &amp; Bookings</p>
+          <p class="about-copy">Sideout Picklehub is a local pickleball spot in Ponong, Poblacion, Samboan, Cebu. Check live court availability, see what's booked, and message us to reserve your slot.</p>
+        </div>
+        <div class="about-points">
+          <div class="apoint"><b>2</b><span>Courts</span></div>
+          <div class="apoint"><b>Daily</b><span>Open schedule</span></div>
+          <div class="apoint"><b>Easy</b><span>Facebook booking</span></div>
+        </div>
+      </div>
+      <div class="wrap gallery" id="gallery">
+        <button class="gallery__item" type="button" data-act="photo" data-src="70e2f961-edb8-40eb-bd7b-244a9e693ff4.jfif"><img src="70e2f961-edb8-40eb-bd7b-244a9e693ff4.jfif" alt="Sideout Picklehub photo 1" loading="lazy"></button>
+        <button class="gallery__item" type="button" data-act="photo" data-src="74bbe5b3-e4c2-42eb-a895-78b620a670d1.jfif"><img src="74bbe5b3-e4c2-42eb-a895-78b620a670d1.jfif" alt="Sideout Picklehub photo 2" loading="lazy"></button>
+        <button class="gallery__item" type="button" data-act="photo" data-src="d50f884c-a311-44ea-adc9-4b852d7f303a.jfif"><img src="d50f884c-a311-44ea-adc9-4b852d7f303a.jfif" alt="Sideout Picklehub photo 3" loading="lazy"></button>
+        <button class="gallery__item" type="button" data-act="photo" data-src="pickle1.jfif"><img src="pickle1.jfif" alt="Sideout Picklehub photo 4" loading="lazy"></button>
+        <button class="gallery__item" type="button" data-act="photo" data-src="a5249211-c496-47cc-a8ba-d3f6c39ed5f2.jfif"><img src="a5249211-c496-47cc-a8ba-d3f6c39ed5f2.jfif" alt="Sideout Picklehub photo 5" loading="lazy"></button>
+      </div>
+    </section>
+  </div>
+
+  <div id="view-dates" class="page-view" hidden></div>
+  <div id="view-organizer" class="page-view" hidden></div>
+  <div id="view-fullscreen" class="fs-view" hidden></div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer__top">
+      <div class="footer__brand">
+        <a class="brand" href="#" data-nav="home">
+          <span class="brand__mark"><img src="logo.jpg" alt="Sideout Picklehub logo"></span>
+          <span class="brand__txt"><b id="footName">Sideout Picklehub</b><span>Samboan, Cebu</span></span>
+        </a>
+        <p class="footer__tag" id="footTag">Play. Book. Repeat.</p>
+        <p class="footer__addr">Ponong, Poblacion, Samboan, Cebu</p>
+      </div>
+      <div class="fcols">
+        <div class="fcol">
+          <h5>Play</h5>
+          <a href="#book" data-scroll="book">Book a court</a>
+          <a href="#courts" data-scroll="courts">Courts</a>
+          <a href="#" data-nav="dates">All dates</a>
+        </div>
+        <div class="fcol">
+          <h5>Venue</h5>
+          <a href="#location" data-scroll="location">Location &amp; hours</a>
+          <a href="#about" data-scroll="about">About</a>
+          <a href="#" data-act="contact">Contact</a>
+        </div>
+        <div class="fcol">
+          <h5>Organizer</h5>
+          <a href="#" data-nav="organizer" id="orgLinkFoot">Organizer tools</a>
+        </div>
+      </div>
+    </div>
+    <div class="footer__bar">
+      <span id="footCopy">&copy; 2026 Sideout Picklehub. All rights reserved.</span>
+      <span class="powered" id="footSync">Court schedule</span>
+    </div>
+  </div>
+</footer>
+
+<div class="modal-bg no-print" id="modalBg" aria-hidden="true"><div class="modal" id="modal"></div></div>
+<div class="toast no-print" id="toast" role="status" aria-live="polite"></div>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
+
+
