@@ -7,8 +7,10 @@
   const API = '/api/state';
   const COURTS = ['Court 1', 'Court 2'];
   const PASS_KEY = 'sideout_organizer_pass';
+  const PENDING_KEY = 'sideout_pending_pay';
 
   let state, undoStack = [];
+  let payOnline = false;
   let ui = { date: '', court: '', search: '', showPast: false, liveFull: false, fullDate: '', when: 'any' };
   let VIEW = { page: 'home' };
   let saveTimer = null;
@@ -16,6 +18,12 @@
   const auth = { required: false, code: '' };
 
   function isLocked() { return cloud.on && auth.required && !auth.code; }
+  function isApproved(b) { return !!b && b.approved !== false; }
+  function publicBookings() { return state.bookings.filter(isApproved); }
+  function activeBookings() {
+    const now = Date.now();
+    return state.bookings.filter(b => !(b.approved === false && b.paid === false && !b.submitted && now - (Number(b.createdAt) || 0) > 15 * 60 * 1000));
+  }
 
   async function verifyPass(code) {
     try {
@@ -27,6 +35,7 @@
   function todayISO() { return E.todayISO(); }
   function fmtDateLong(iso) { const d = new Date(iso + 'T00:00:00'); return d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }); }
   function fmtDateShort(iso) { const d = new Date(iso + 'T00:00:00'); return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); }
+  function fmtTime12(t) { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim()); if (!m) return String(t || ''); const h = (+m[1]) % 24; const ap = h < 12 ? 'AM' : 'PM'; return ((h % 12) || 12) + ':' + m[2] + ' ' + ap; }
   function slotLabel(a, b) { const fmt = h => { const ap = h % 24 < 12 ? 'AM' : 'PM'; const n = (h % 12) || 12; return { n, ap }; }; const A = fmt(a), B = fmt(b); return A.ap === B.ap ? (A.n + ' - ' + B.n + ' ' + B.ap) : (A.n + ' ' + A.ap + ' - ' + B.n + ' ' + B.ap); }
   function shiftISO(iso, days) { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + days); return E.todayISO(d); }
   function hourRate(h) { return h < (E.RATES.dayEnd / 60) ? E.RATES.day : E.RATES.night; }
@@ -36,9 +45,10 @@
     s = s || {};
     s.title = s.title || 'Sideout Picklehub';
     s.tagline = s.tagline || 'Court Schedule & Bookings';
-    s.contact = Object.assign({ facebook: '' }, s.contact || {});
+    s.contact = Object.assign({ facebook: '', qr: 'qrpayment.jpeg' }, s.contact || {});
     delete s.contact.messenger; delete s.contact.gmail;
     if (!s.contact.facebook) s.contact.facebook = 'https://www.facebook.com/people/Sideout-Pickle-Hub/61598148533946/';
+    if (!s.contact.qr) s.contact.qr = 'qrpayment.jpeg';
     s.bookings = Array.isArray(s.bookings) ? s.bookings : [];
     s.bookings.forEach(b => { b.id = b.id || E.uid('b'); });
     return s;
@@ -78,7 +88,7 @@
     try {
       const r = await fetch(API, { cache: 'no-store' }); if (!r.ok) { cloud.error = true; return null; }
       const j = await r.json(); if (!j || !('state' in j)) { cloud.error = true; return null; }
-      cloud.error = false; cloud.on = true; auth.required = !!j.locked; return j.state ? normalize(j.state) : null;
+      cloud.error = false; cloud.on = true; auth.required = !!j.locked; payOnline = !!j.pay; return j.state ? normalize(j.state) : null;
     } catch (e) { cloud.error = true; return null; }
   }
 
@@ -112,6 +122,33 @@
     updateSyncPill();
   }
 
+  async function checkPendingPayment() {
+    let p = null;
+    try { p = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null'); } catch (e) {}
+    if (!p || !p.id) return;
+    if (Date.now() - (Number(p.createdAt) || 0) > 2 * 60 * 60 * 1000) { try { localStorage.removeItem(PENDING_KEY); } catch (e) {} return; }
+    toast('Checking your payment...');
+    for (let i = 0; i < 20; i++) {
+      let j = null;
+      try { const r = await fetch('/api/pay?status=' + encodeURIComponent(p.id), { cache: 'no-store' }); if (r.ok) j = await r.json(); } catch (e) {}
+      if (j && j.status === 'paid' && j.booking) {
+        try { localStorage.removeItem(PENDING_KEY); } catch (e) {}
+        if ($('modalBg').classList.contains('open')) closeModal(false);
+        cloudRefresh();
+        showTicket(j.booking);
+        return;
+      }
+      if (j && (j.status === 'missing' || j.status === 'expired')) {
+        try { localStorage.removeItem(PENDING_KEY); } catch (e) {}
+        if (j.status === 'expired') toast('Payment time expired. Please book again.', true);
+        else toast('This booking is no longer on the schedule. Please message us on Facebook.', true);
+        return;
+      }
+      await new Promise(res => setTimeout(res, 3000));
+    }
+    toast('Payment not confirmed yet. Please wait a moment and reload the page.', true);
+  }
+
   async function initCloud() {
     if (window.SIDEOUT_PUBLISHED) { updateSyncPill(); return; }
     const srv = await cloudGet();
@@ -125,10 +162,108 @@
     setInterval(cloudRefresh, 15000);
   }
 
+  async function syncState() {
+    clearTimeout(saveTimer);
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    if (!cloud.on) return;
+    await cloudPost();
+    let tries = 0;
+    while (cloud.busy && tries++ < 100) await new Promise(r => setTimeout(r, 100));
+  }
+
+  async function sendApprovalEmail(id) {
+    toast('Booking approved. Sending email...');
+    try {
+      const r = await fetch('/api/notify', { method: 'POST', headers: { 'content-type': 'application/json', 'x-organizer-passcode': auth.code || '' }, body: JSON.stringify({ id }) });
+      const j = await r.json().catch(() => null);
+      if (r.ok) toast(j && j.already ? 'Booking approved. Confirmation email was already sent.' : 'Booking approved. Confirmation email sent.');
+      else if (r.status === 503) toast('Booking approved. Email is not set up yet.', true);
+      else toast('Booking approved. ' + ((j && j.error) || 'Could not send the email.'), true);
+    } catch (e) { toast('Booking approved. Could not send the email.', true); }
+  }
+
   function commit(label, fn) {
     if (state.published || isLocked()) return;
     undoStack.push({ label, snap: clone(state) }); if (undoStack.length > 60) undoStack.shift();
     fn(); state.updatedAt = Date.now(); state.localEdits = true; save(); render();
+  }
+
+  function ticketID() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const buf = new Uint8Array(8);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+    else for (let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
+    let code = '';
+    for (let i = 0; i < buf.length; i++) code += chars[buf[i] % chars.length];
+    const id = 'SP-' + code.slice(0, 3) + '-' + code.slice(3);
+    return state.bookings.some(b => b.ticket === id) ? ticketID() : id;
+  }
+
+  async function submitBooking(booking) {
+    if (state.published) { toast('This published schedule is read-only.', true); return false; }
+    if (isLocked()) {
+      try {
+        const r = await fetch(API + '?booking=1', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(booking) });
+        const j = await r.json().catch(() => null);
+        if (r.status === 409) { toast('That slot was just booked. Please pick another time.', true); return false; }
+        if (!r.ok) { toast((j && j.error) || 'Could not submit booking.', true); return false; }
+        const saved = j.booking || booking;
+        state.bookings.push(saved);
+        state.updatedAt = j.updatedAt || Date.now();
+        try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+        render();
+        return saved;
+      } catch (e) { toast('Could not reach the online schedule.', true); return false; }
+    }
+    commit('Book court', () => { state.bookings.push(booking); });
+    return booking;
+  }
+
+  function downloadTicket(b) {
+    const lines = [
+      'SIDEOUT PICKLEHUB - BOOKING TICKET',
+      '==================================',
+      'Ticket ID: ' + b.ticket,
+      'Status: BOOKED / PAYMENT SUCCESSFUL',
+      'Name: ' + b.name,
+      'Mobile: ' + (b.phone || '-'),
+      'Email: ' + (b.email || '-'),
+      'Court: ' + b.court,
+      'Date: ' + fmtDateLong(b.date),
+      'Time: ' + fmtTime12(b.start) + ' - ' + fmtTime12(b.end) + ' (' + E.durationLabel(b.start, b.end) + ')',
+      'Amount: PHP ' + Number(b.amount || E.price(b.start, b.end)).toLocaleString('en-US'),
+      'Payment: GCash / Maya QR',
+      b.notes ? 'Notes: ' + b.notes : '',
+      '',
+      'Present this ticket at the court.'
+    ].filter(Boolean);
+    download('ticket-' + b.ticket + '.txt', lines.join('\r\n'), 'text/plain');
+  }
+
+  function showTicket(b) {
+    const fb = fbUrl();
+    const ok = b.approved !== false;
+    openModal(`<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>${ok ? 'Confirmed' : 'Pending'}</span><h2>${ok ? 'Payment successful' : 'Booking submitted'}</h2></div><button class="btn btn--ghost btn--sm" data-modal="close">✕</button></div>
+      <div class="ticket-done"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg><div><b>${ok ? 'Your court is booked!' : 'Waiting for organizer approval'}</b><span>${ok ? 'Present this ticket at the counter.' : 'The organizer will confirm your slot. Keep this ticket ID.'}</span></div></div>
+      <div class="ticket">
+        <div class="ticket__top"><span class="small muted">TICKET ID</span><b class="ticket__id">${esc(b.ticket)}</b><button class="btn btn--ghost btn--sm" type="button" id="cbCopy">Copy ID</button></div>
+        <div class="ticket__grid">
+          <div><span class="small muted">Name</span><b>${esc(b.name)}</b></div>
+          <div><span class="small muted">Mobile</span><b>${esc(b.phone || '-')}</b></div>
+          <div><span class="small muted">Court</span><b>${esc(b.court)}</b></div>
+          <div><span class="small muted">Date</span><b>${esc(fmtDateLong(b.date))}</b></div>
+          <div><span class="small muted">Time</span><b>${esc(fmtTime12(b.start))}–${esc(fmtTime12(b.end))} (${esc(E.durationLabel(b.start, b.end))})</b></div>
+          <div><span class="small muted">Amount paid</span><b>PHP ${Number(b.amount || 0).toLocaleString('en-US')}</b></div>
+          <div><span class="small muted">Payment</span><b>${esc(b.payment || 'GCash / Maya QR')}</b></div>
+          <div><span class="small muted">Status</span><b class="ticket__status">${ok ? 'Booked · Paid' : (b.paid ? 'Paid · Waiting for approval' : 'Waiting for approval')}</b></div>
+        </div>
+        ${b.email ? `<div class="ticket__foot"><span class="small muted">Email</span> ${esc(b.email)}</div>` : ''}
+        ${b.notes ? `<div class="ticket__foot"><span class="small muted">Notes</span> ${esc(b.notes)}</div>` : ''}
+      </div>
+      ${fb ? `<div class="ticket-help"><div><b>Any questions?</b><span class="muted small">Message the Sideout Picklehub page on Facebook.</span></div><a class="btn btn--ghost btn--sm" href="${esc(fb)}" target="_blank" rel="noopener">Message us on Facebook</a></div>` : ''}
+      <div class="row end" style="margin-top:14px"><button class="btn btn--ghost" type="button" id="cbDownload">Download ticket</button><button class="btn btn--solid" type="button" data-modal="close">Done</button></div>`);
+    $('cbCopy').onclick = async () => { try { await navigator.clipboard.writeText(b.ticket); toast('Ticket ID copied.'); } catch (err) { toast('Ticket ID: ' + b.ticket); } };
+    $('cbDownload').onclick = () => downloadTicket(b);
   }
 
   function toast(msg, err) {
@@ -136,7 +271,7 @@
     clearTimeout(toast._t); toast._t = setTimeout(() => { t.className = 'toast'; }, 3200);
   }
   function openModal(html) { $('modal').innerHTML = html; $('modalBg').classList.add('open'); $('modalBg').setAttribute('aria-hidden','false'); const first = $('modal').querySelector('input,select,textarea,button,a'); if (first) first.focus(); }
-  function closeModal(result) { const m = $('modal'); $('modalBg').classList.remove('open'); $('modalBg').setAttribute('aria-hidden','true'); m.classList.remove('modal--lightbox'); photoIndex = -1; m.innerHTML = ''; if (m._resolve) { const r = m._resolve; m._resolve = null; r(result); } }
+  function closeModal(result) { const m = $('modal'); $('modalBg').classList.remove('open'); $('modalBg').setAttribute('aria-hidden','true'); m.classList.remove('modal--lightbox', 'modal--pay', 'modal--qr'); photoIndex = -1; m.innerHTML = ''; if (m._resolve) { const r = m._resolve; m._resolve = null; r(result); } }
   const GALLERY = Array.from(document.querySelectorAll('#gallery .gallery__item')).map(el => ({ src: el.dataset.src || '', alt: el.querySelector('img')?.alt || 'Sideout Picklehub' }));
   let photoIndex = -1;
   function photoModal(src, alt) {
@@ -162,18 +297,154 @@
 
   function statusPill(b, now) { const st = E.status(b, now); const label = st === 'now' ? 'Live now' : st === 'past' ? 'Finished' : 'Upcoming'; return `<span class="pill ${st}">${label}</span>`; }
 
+  function fbUrl() { const c = state.contact || {}; return /^https:\/\//i.test(c.facebook || '') ? c.facebook.trim() : ''; }
+  function openQr(src) {
+    const img = $('qrLightImg'), box = $('qrLight'); if (!img || !box) return;
+    img.src = src || String((state.contact || {}).qr || 'qrpayment.jpeg').trim() || 'qrpayment.jpeg';
+    box.classList.add('open'); box.setAttribute('aria-hidden', 'false');
+    const btn = $('qrLightClose'); if (btn) btn.focus();
+  }
+  function closeQr() { const box = $('qrLight'); if (!box) return; box.classList.remove('open'); box.setAttribute('aria-hidden', 'true'); }
+
   function contactModal(b, ctx) {
-    const c = state.contact || {}; const fb = /^https:\/\//i.test(c.facebook || '') ? c.facebook.trim() : '';
+    const c = state.contact || {}; const fb = fbUrl();
+    const qr = String(c.qr || 'qrpayment.jpeg').trim();
     const hasAny = !!fb;
     const contextLine = ctx ? `<p class="muted" style="margin:0 0 12px">${esc(ctx)}</p>` : '';
     openModal(`<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>Book / Message</span><h2>${esc(b ? 'Message about this booking' : 'Message us')}</h2></div><button class="btn btn--ghost btn--sm" data-modal="close">✕</button></div>
       ${contextLine}
-      ${b ? `<div class="panel-card" style="margin:0 0 14px;padding:16px"><div class="booking-time" style="font-size:20px">${esc(b.start)}–${esc(b.end)} <span class="muted" style="font-size:14px;font-family:var(--body);font-weight:600">${esc(b.court)}</span></div><div class="booking-meta">${esc(b.date)}${b.title ? ' · '+esc(b.title) : ''}</div></div>` : ''}
+      ${b ? `<div class="panel-card" style="margin:0 0 14px;padding:16px"><div class="booking-time" style="font-size:20px">${esc(fmtTime12(b.start))}–${esc(fmtTime12(b.end))} <span class="muted" style="font-size:14px;font-family:var(--body);font-weight:600">${esc(b.court)}</span></div><div class="booking-meta">${esc(b.date)}${b.title ? ' · '+esc(b.title) : ''}</div></div>` : ''}
       ${hasAny ? `<div class="contact-stack">
         <a class="btn btn--solid btn--lg" href="${esc(fb)}" target="_blank" rel="noopener" style="width:100%">Message via Facebook</a>
         <a class="btn btn--ghost" href="${esc(fb)}" target="_blank" rel="noopener" style="width:100%">Open Facebook page</a>
       </div>` : '<div class="empty">Contact link has not been added yet. The organizer can add the Facebook page link in Organizer settings.</div>'}
+      ${qr ? `<div class="pay-box">
+        <div class="pay-box__head"><b>Pay via GCash / Maya</b><span class="muted small">Scan to pay</span></div>
+        <button type="button" class="pay-box__img" data-act="qr-view" data-src="${esc(qr)}" aria-label="View larger QR code"><img src="${esc(qr)}" alt="GCash / Maya payment QR code"></button>
+        <button type="button" class="pay-box__link" data-act="qr-view" data-src="${esc(qr)}">View larger QR image</button>
+      </div>` : ''}
       <div class="row end" style="margin-top:14px"><button class="btn btn--ghost" data-modal="close">Close</button></div>`);
+  }
+
+  function bookModal(pre) {
+    if (state.published) { toast('This published schedule is read-only.', true); return; }
+    pre = pre || {};
+    const today = todayISO();
+    const draft = {
+      name: '', phone: '', email: '',
+      date: pre.date || ui.fullDate || today,
+      court: pre.court && COURTS.includes(pre.court) ? pre.court : COURTS[0],
+      start: pre.start || '09:00', end: pre.end || '10:00', notes: ''
+    };
+    const timeOptions = (selected, from, to) => {
+      const vals = [];
+      for (let h = from; h <= to; h++) vals.push(String(h).padStart(2, '0') + ':00');
+      if (selected && !vals.includes(selected)) vals.push(selected);
+      vals.sort();
+        return vals.map(v => `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(fmtTime12(v))}</option>`).join('');
+    };
+
+    function showDetails() {
+      openModal(`<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>Book a court</span><h2>Reserve your slot</h2></div><button class="btn btn--ghost btn--sm" data-modal="close">✕</button></div>
+        <form id="customerBookingForm" class="form-grid">
+          <div class="field"><label for="cbName">Full name</label><input id="cbName" name="name" value="${esc(draft.name)}" placeholder="Your full name" required autocomplete="name"></div>
+          <div class="field"><label for="cbPhone">Mobile number</label><input id="cbPhone" name="phone" type="tel" value="${esc(draft.phone)}" placeholder="09XX XXX XXXX" required autocomplete="tel"></div>
+          <div class="field"><label for="cbEmail">Email (optional)</label><input id="cbEmail" name="email" type="email" value="${esc(draft.email)}" placeholder="you@example.com" autocomplete="email"></div>
+          <div class="field"><label for="cbDate">Date</label><input id="cbDate" name="date" type="date" value="${esc(draft.date)}" min="${today}" required></div>
+          <div class="field"><label for="cbCourt">Court</label><select id="cbCourt" name="court">${COURTS.map(c => `<option value="${esc(c)}" ${draft.court === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+          <div class="field"><label for="cbStart">Start time</label><select id="cbStart" name="start">${timeOptions(draft.start, 6, 23)}</select></div>
+          <div class="field"><label for="cbEnd">End time</label><select id="cbEnd" name="end">${timeOptions(draft.end, 7, 24)}</select></div>
+          <div class="field full"><label for="cbNotes">Notes (optional)</label><input id="cbNotes" name="notes" value="${esc(draft.notes)}" placeholder="Anything the organizer should know"></div>
+          <div class="full"><p class="muted small" style="margin:4px 0">Rates: 6:00 AM – 4:00 PM = PHP 300/hr · 4:00 PM – 12:00 MN = PHP 350/hr.</p><p id="cbEst" style="font-weight:700;margin:6px 0 0"></p></div>
+          <div class="full row end" style="margin-top:6px"><button type="button" class="btn btn--ghost" data-modal="close">Cancel</button><button class="btn btn--solid" type="submit">Continue to payment</button></div>
+        </form>`);
+      const form = $('customerBookingForm');
+      const startEl = form.querySelector('[name="start"]'), endEl = form.querySelector('[name="end"]');
+      const updateEst = () => {
+        const el = $('cbEst');
+        el.textContent = E.minutes(endEl.value) > E.minutes(startEl.value) ? ('Total: ' + E.priceLabel(startEl.value, endEl.value) + ' (' + E.durationLabel(startEl.value, endEl.value) + ')') : '';
+      };
+      updateEst();
+      form.addEventListener('change', updateEst);
+      form.onsubmit = e => {
+        e.preventDefault();
+        const f = formData(form);
+        Object.assign(draft, {
+          name: String(f.name || '').trim(), phone: String(f.phone || '').trim(), email: String(f.email || '').trim(),
+          date: f.date, court: String(f.court || '').trim(), start: f.start, end: f.end, notes: String(f.notes || '').trim()
+        });
+        if (!draft.name || !draft.phone || !draft.date || !draft.court || !draft.start || !draft.end) { toast('Fill name, mobile, date, court, and time.', true); return; }
+        if (draft.date < today) { toast('Choose today or a future date.', true); return; }
+        if (E.minutes(draft.end) <= E.minutes(draft.start)) { toast('End time must be after start time.', true); return; }
+        const conflict = E.bookingConflict(activeBookings(), draft);
+        if (conflict) { toast('Sorry, ' + conflict.court + ' is booked ' + fmtTime12(conflict.start) + '–' + fmtTime12(conflict.end) + '. Pick another time.', true); return; }
+        showPayment();
+      };
+      const nameEl = $('cbName'); if (nameEl) nameEl.focus();
+    }
+
+    function showPayment() {
+      const qr = String((state.contact || {}).qr || 'qrpayment.jpeg').trim();
+      const fb = fbUrl();
+      openModal(`<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>Payment</span><h2>Pay via GCash / Maya</h2></div><button class="btn btn--ghost btn--sm" data-modal="close">✕</button></div>
+        <div class="pay-grid ${qr ? '' : 'pay-grid--single'}">
+          <div class="pay-main">
+            <div class="panel-card" style="margin:0 0 14px;padding:14px">
+              <div class="booking-time" style="font-size:18px">${esc(draft.court)} · ${esc(fmtDateShort(draft.date))}</div>
+              <div class="booking-meta">${esc(fmtTime12(draft.start))}–${esc(fmtTime12(draft.end))} (${esc(E.durationLabel(draft.start, draft.end))}) · ${esc(draft.name)}</div>
+              <div class="pay-due"><span>Amount to send</span><b>PHP ${E.price(draft.start, draft.end).toLocaleString('en-US')}</b></div>
+            </div>
+            <ol class="pay-steps">
+              ${payOnline ? '<li>Tap <b>Pay online</b> to open the secure PayMongo page. Pay with GCash or Maya there.</li><li>Or scan the QR code on the side and send the exact amount.</li><li>Your slot is confirmed when the payment goes through.</li>' : '<li>Open GCash or Maya and scan the QR code.</li><li>Send the exact amount shown above.</li><li>Tap <b>I have paid</b> to reserve your slot.</li>'}
+            </ol>
+            <p class="muted small" style="margin:12px 0 0">${payOnline ? 'Online payment is confirmed automatically.' : 'Your slot is reserved after you confirm the payment.'}</p>
+            <div class="row end" style="margin-top:16px"><button class="btn btn--ghost" type="button" id="cbBack">Back</button>${payOnline ? '<button class="btn btn--ghost" type="button" id="cbPaid">I sent it via QR</button><button class="btn btn--solid" type="button" id="cbPayOnline">Pay online — GCash / Maya</button>' : '<button class="btn btn--solid" type="button" id="cbPaid">I have paid — confirm booking</button>'}</div>
+            ${fb ? `<p class="muted small pay-help">Need help? <a href="${esc(fb)}" target="_blank" rel="noopener">Message us on Facebook</a></p>` : ''}
+          </div>
+          ${qr ? `<aside class="pay-side">
+            <div class="pay-box">
+              <div class="pay-box__head"><b>Scan to pay</b><span class="muted small">GCash / Maya</span></div>
+              <button type="button" class="pay-box__img" data-act="qr-view" data-src="${esc(qr)}" aria-label="View larger QR code"><img src="${esc(qr)}" alt="GCash / Maya payment QR code"></button>
+              <button type="button" class="pay-box__link" data-act="qr-view" data-src="${esc(qr)}">View larger QR image</button>
+            </div>
+          </aside>` : ''}
+        </div>`);
+      $('modal').classList.add('modal--pay');
+      $('cbBack').onclick = showDetails;
+      const onlineBtn = $('cbPayOnline');
+      if (onlineBtn) onlineBtn.onclick = async () => {
+        if (onlineBtn.disabled) return;
+        const oldLabel = onlineBtn.textContent;
+        onlineBtn.disabled = true; onlineBtn.textContent = 'Opening payment page...';
+        try {
+          const r = await fetch('/api/pay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+            name: draft.name, phone: draft.phone, email: draft.email, date: draft.date, court: draft.court, start: draft.start, end: draft.end, notes: draft.notes
+          }) });
+          const j = await r.json().catch(() => null);
+          if (!r.ok || !j || !j.checkoutUrl) throw new Error((j && j.error) || 'Could not start online payment.');
+          try { localStorage.setItem(PENDING_KEY, JSON.stringify({ id: j.booking.id, ticket: j.booking.ticket, createdAt: Date.now() })); } catch (e) {}
+          location.href = j.checkoutUrl;
+        } catch (err) {
+          onlineBtn.disabled = false; onlineBtn.textContent = oldLabel;
+          toast((err && err.message) || 'Could not start online payment.', true);
+        }
+      };
+      $('cbPaid').onclick = async () => {
+        const conflict = E.bookingConflict(activeBookings(), draft);
+        if (conflict) { toast('That slot was just booked. Please pick another time.', true); showDetails(); return; }
+        const booking = {
+          id: E.uid('b'), date: draft.date, court: draft.court, start: draft.start, end: draft.end,
+          title: draft.name, name: draft.name, phone: draft.phone, email: draft.email, notes: draft.notes,
+          ticket: ticketID(), paid: false, approved: false, submitted: true, payment: 'GCash / Maya QR', amount: E.price(draft.start, draft.end), createdAt: Date.now()
+        };
+        const btn = $('cbPaid'); btn.disabled = true; btn.textContent = 'Confirming...';
+        const ok = await submitBooking(booking);
+        if (!ok) { btn.disabled = false; btn.textContent = 'I have paid — confirm booking'; return; }
+        showTicket(ok);
+      };
+    }
+
+    showDetails();
   }
 
   function bookingModal(b) {
@@ -223,7 +494,7 @@
     const now = new Date(), today = todayISO();
     if (!ui.fullDate) ui.fullDate = today;
     const date = ui.fullDate;
-    const dayList = E.sortBookings(state.bookings).filter(b => b.date === date);
+    const dayList = E.sortBookings(publicBookings()).filter(b => b.date === date);
     const courts = courtsForDay(dayList);
     let minH = 6, maxH = 24;
     dayList.forEach(b => { const s = E.minutes(b.start), e = E.minutes(b.end); if (s >= 0) minH = Math.min(minH, Math.floor(s/60)); if (e > 0) maxH = Math.max(maxH, Math.ceil(e/60)); });
@@ -234,11 +505,12 @@
         if (hits.length) {
           const liveHit = hits.some(b => E.status(b, now) === 'now');
           const label = hits.map(b => esc(b.title || 'Booked')).join(', ');
-          const sub = hits.map(b => esc(b.start) + '–' + esc(b.end)).join(', ');
+          const sub = hits.map(b => 'Booked · ' + esc(b.start) + '–' + esc(b.end)).join(', ');
           return `<td class="slot slot--booked ${liveHit ? 'slot--live' : ''}"><span class="slot-title">${label}</span><span class="slot-sub">${sub}</span></td>`;
         }
         const rate = hourRate(h);
-        return `<td class="slot slot--open slot--open-btn" data-act="open-contact" data-court="${esc(c)}" data-date="${esc(date)}" data-time="${esc(slotLabel(h,h+1))}" title="Message us to book ${esc(c)}"><span class="slot-price">₱${rate}</span><span class="slot-sub">Open</span></td>`;
+        const pad = n => String(n).padStart(2, '0') + ':00';
+        return `<td class="slot slot--open slot--open-btn" data-act="open-contact" data-court="${esc(c)}" data-date="${esc(date)}" data-start="${pad(h)}" data-end="${pad(h+1)}" data-time="${esc(slotLabel(h,h+1))}" title="Book ${esc(c)}"><span class="slot-price">₱${rate}</span><span class="slot-sub">Open</span></td>`;
       }).join('');
       const cls = (date === today && h === now.getHours() ? 'is-now' : '') + (date < today ? ' is-past' : '');
       rows.push(`<tr class="${cls.trim()}"><td class="time-col">${esc(slotLabel(h, h+1))}</td>${cells}</tr>`);
@@ -255,7 +527,7 @@
 
   function renderCourtCards() {
     const now = new Date(), today = todayISO(), date = ui.fullDate || today;
-    const dayList = E.sortBookings(state.bookings).filter(b => b.date === date);
+    const dayList = E.sortBookings(publicBookings()).filter(b => b.date === date);
     COURTS.forEach((c, i) => {
       const el = $('courtAvail' + (i+1)); if (!el) return;
       const hits = dayList.filter(b => String(b.court||'').toLowerCase() === c.toLowerCase());
@@ -272,7 +544,7 @@
     const now = new Date(), today = todayISO();
     if (!ui.fullDate) ui.fullDate = today;
     const date = ui.fullDate;
-    const dayList = E.sortBookings(state.bookings).filter(b => b.date === date);
+    const dayList = E.sortBookings(publicBookings()).filter(b => b.date === date);
     const courts = courtsForDay(dayList);
     let minH = 6, maxH = 24;
     dayList.forEach(b => { const s = E.minutes(b.start), e = E.minutes(b.end); if (s >= 0) minH = Math.min(minH, Math.floor(s/60)); if (e > 0) maxH = Math.max(maxH, Math.ceil(e/60)); });
@@ -347,9 +619,9 @@
   function renderDates() {
     const now = new Date(), today = todayISO();
     if (!ui.date) ui.date = today;
-    const courts = [...new Set(COURTS.concat(state.bookings.map(b => b.court).filter(Boolean)))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+    const courts = [...new Set(COURTS.concat(publicBookings().map(b => b.court).filter(Boolean)))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
     const q = ui.search.trim().toLowerCase();
-    const rows = E.sortBookings(state.bookings).filter(b => {
+    const rows = E.sortBookings(publicBookings()).filter(b => {
       if (ui.date && b.date !== ui.date) return false;
       if (ui.court && b.court !== ui.court) return false;
       if (q && !(b.title+' '+b.court+' '+(b.notes||'')).toLowerCase().includes(q)) return false;
@@ -373,7 +645,7 @@
         <div class="panel-card">
           <div class="card-top"><h2>${rows.length} booking${rows.length===1?'':'s'}</h2></div>
           ${rows.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Time</th><th>Court</th><th>Event</th><th>Notes</th><th>Status</th><th class="no-print">Contact</th></tr></thead><tbody>${rows.map(b=>`<tr>
-            <td>${esc(b.date)}</td><td><b>${esc(b.start)}–${esc(b.end)}</b><div class="muted small">${esc(E.durationLabel(b.start,b.end))}${E.price(b.start,b.end)?' · '+esc(E.priceLabel(b.start,b.end)):''}</div></td><td>${esc(b.court)}</td><td><b>${esc(b.title||'Court booking')}</b></td><td class="muted">${esc(b.notes||'')}</td><td>${statusPill(b, now)}</td><td class="no-print"><button class="btn btn--ghost btn--sm" data-act="contact" data-id="${b.id}">Message</button></td>
+            <td>${esc(b.date)}</td><td><b>${esc(b.start)}–${esc(b.end)}</b><div class="muted small">${esc(E.durationLabel(b.start,b.end))}${E.price(b.start,b.end)?' · '+esc(E.priceLabel(b.start,b.end)):''}</div></td><td>${esc(b.court)}</td><td><b>${esc(b.title||'Court booking')}</b>${b.ticket?`<div class="muted small">${esc(b.ticket)}${b.phone?' · '+esc(b.phone):''}</div>`:''}</td><td class="muted">${esc(b.notes||'')}</td><td>${statusPill(b, now)}</td><td class="no-print"><button class="btn btn--ghost btn--sm" data-act="contact" data-id="${b.id}">Message</button></td>
           </tr>`).join('')}</tbody></table></div>` : '<div class="empty">No bookings match these filters.</div>'}
         </div>
       </div>`;
@@ -382,6 +654,7 @@
   function renderOrganizer() {
     if (isLocked()) return renderOrganizerLock();
     const now = new Date(), all = E.sortBookings(state.bookings), c = state.contact;
+    const pending = all.filter(b => b.approved === false);
     const conflicts = new Set();
     all.forEach(b => { const x = E.bookingConflict(all, b); if (x) { conflicts.add(b.id); conflicts.add(x.id); } });
     $('view-organizer').innerHTML = `
@@ -389,12 +662,25 @@
         <div class="page-head"><span class="eyebrow"><span class="dot"></span>Organizer</span><h1>Manage bookings</h1><p>Add, edit, and publish the court schedule. On Netlify, saved changes sync online for all visitors.</p></div>
         ${cloud.on && !auth.required ? '<div class="panel-card" style="border-color:#5a5a2a;background:#23271d"><p class="muted" style="margin:0">Organizer is open to anyone with this link. Set <b>ORGANIZER_PASSCODE</b> in Netlify (Site settings → Environment variables) and redeploy to require a passcode.</p></div>' : ''}
         <div class="panel-card">
-          <div class="card-top"><div><h2>Contact & settings</h2><p class="muted">Visitors use this Facebook link when they tap Message/Book.</p></div></div>
+          <div class="card-top"><div><h2>Contact & settings</h2><p class="muted">Visitors use these links when they tap Message/Book, and the QR to pay via GCash or Maya.</p></div></div>
           <form id="contactForm"><div class="form-grid">
             <div class="field"><label for="ctFacebook">Facebook page URL</label><input id="ctFacebook" name="facebook" type="url" value="${esc(c.facebook || '')}" placeholder="https://www.facebook.com/yourpage"></div>
+            <div class="field"><label for="ctQr">GCash / Maya QR image</label><input id="ctQr" name="qr" value="${esc(c.qr || '')}" placeholder="qrpayment.jpeg or https://..."></div>
             <div class="field"><label for="ctTagline">Tagline</label><input id="ctTagline" name="tagline" value="${esc(state.tagline || '')}" placeholder="Court Schedule & Bookings"></div>
           </div><div class="row end" style="margin-top:14px"><button class="btn btn--solid" type="submit">Save settings</button></div></form>
         </div>
+        ${pending.length ? `<div class="panel-card" style="border-color:#5a5a2a;background:#23271d">
+          <div class="card-top"><div><h2>Pending approval (${pending.length})</h2><p class="muted">Bookings from customers. Approve to show them on the schedule. Reject to free the slot.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Ticket ID</th><th>Customer</th><th>Court</th><th>Date</th><th>Time</th><th>Amount</th><th>Payment</th><th class="no-print">Actions</th></tr></thead><tbody>${pending.map(b=>`<tr>
+            <td><b>${esc(b.ticket||'-')}</b></td>
+            <td><b>${esc(b.name || b.title || 'Customer')}</b>${b.phone?`<div class="muted small">${esc(b.phone)}</div>`:''}${b.email?`<div class="muted small">${esc(b.email)}</div>`:''}</td>
+            <td>${esc(b.court)}</td><td>${esc(b.date)}</td>
+            <td><b>${esc(fmtTime12(b.start))}–${esc(fmtTime12(b.end))}</b><div class="muted small">${esc(E.durationLabel(b.start,b.end))}</div></td>
+            <td><b>PHP ${Number(b.amount || E.price(b.start,b.end)).toLocaleString('en-US')}</b></td>
+            <td>${esc(b.payment || 'GCash / Maya QR')}<div class="muted small">${b.paid ? 'Paid' : 'Payment to verify'}</div></td>
+            <td class="no-print"><div class="row"><button class="btn btn--solid btn--sm" data-act="booking-approve" data-id="${b.id}">Approve</button><button class="btn btn--ghost btn--sm" data-act="booking-reject" data-id="${b.id}" style="color:#d94a4a">Reject</button></div></td>
+          </tr>`).join('')}</tbody></table></div>
+        </div>` : ''}
         <div class="panel-card">
           <div class="card-top"><div><h2>Bookings</h2><p class="muted">${all.length} total booking${all.length===1?'':'s'}.</p></div>
             <div class="row no-print">
@@ -406,12 +692,12 @@
               ${auth.required ? '<button class="btn btn--ghost btn--sm" data-act="lock-organizer">Lock organizer</button>' : ''}
             </div></div>
           ${all.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Time</th><th>Court</th><th>Event</th><th>Notes</th><th>Status</th><th class="no-print">Actions</th></tr></thead><tbody>${all.map(b=>`<tr class="${E.status(b, now)}${conflicts.has(b.id)?' conflict':''}">
-            <td>${esc(b.date)}</td><td><b>${esc(b.start)}–${esc(b.end)}</b><div class="muted small">${esc(E.durationLabel(b.start,b.end))}${E.price(b.start,b.end)?' · '+esc(E.priceLabel(b.start,b.end)):''}</div></td><td>${esc(b.court)}</td><td><b>${esc(b.title||'Court booking')}</b>${conflicts.has(b.id)?'<div style="color:#d94a4a;font-size:12px;font-weight:700">Conflict</div>':''}</td><td class="muted">${esc(b.notes||'')}</td><td>${statusPill(b, now)}</td>
+            <td>${esc(b.date)}</td><td><b>${esc(b.start)}–${esc(b.end)}</b><div class="muted small">${esc(E.durationLabel(b.start,b.end))}${E.price(b.start,b.end)?' · '+esc(E.priceLabel(b.start,b.end)):''}</div></td><td>${esc(b.court)}</td><td><b>${esc(b.title||'Court booking')}</b>${b.ticket?`<div class="muted small">${esc(b.ticket)}${b.phone?' · '+esc(b.phone):''}${b.paid?' · Paid':''}</div>`:''}${conflicts.has(b.id)?'<div style="color:#d94a4a;font-size:12px;font-weight:700">Conflict</div>':''}</td><td class="muted">${esc(b.notes||'')}</td><td>${b.approved === false ? '<span class="pill upcoming">Pending approval</span>' : statusPill(b, now)}</td>
             <td class="no-print"><div class="row"><button class="btn btn--ghost btn--sm" data-act="booking-edit" data-id="${b.id}">Edit</button><button class="btn btn--ghost btn--sm" data-act="booking-del" data-id="${b.id}" style="color:#d94a4a">Delete</button></div></td>
           </tr>`).join('')}</tbody></table></div>` : '<div class="empty">No bookings yet. Add one to get started.</div>'}
         </div>
       </div>`;
-    $('contactForm').onsubmit = e => { e.preventDefault(); const f = formData($('contactForm')); const fb = String(f.facebook || '').trim(); if (fb && !/^https:\/\//i.test(fb)) { toast('Facebook page URL must start with https://', true); return; } commit('Save settings', () => { state.contact.facebook = fb; state.tagline = String(f.tagline || '').trim() || 'Court Schedule & Bookings'; }); toast('Settings saved.'); };
+    $('contactForm').onsubmit = e => { e.preventDefault(); const f = formData($('contactForm')); const fb = String(f.facebook || '').trim(); if (fb && !/^https:\/\//i.test(fb)) { toast('Facebook page URL must start with https://', true); return; } commit('Save settings', () => { state.contact.facebook = fb; state.contact.qr = String(f.qr || '').trim() || 'qrpayment.jpeg'; state.tagline = String(f.tagline || '').trim() || 'Court Schedule & Bookings'; }); toast('Settings saved.'); };
   }
 
   function renderOrganizerLock() {
@@ -432,6 +718,7 @@
   document.addEventListener('click', async e => {
     const modalBtn = e.target.closest('[data-modal]');
     if (modalBtn) { const a = modalBtn.dataset.modal; if (a==='close'||a==='cancel') closeModal(false); else if (a==='confirm') closeModal(true); return; }
+    if (e.target.id === 'qrLight' || e.target.closest('#qrLightClose')) { closeQr(); return; }
     if (e.target.id === 'modalBg' && !e.target.closest('.modal')) { closeModal(false); return; }
 
     const nav = e.target.closest('[data-nav]');
@@ -459,10 +746,10 @@
     const act = b.dataset.act, id = b.dataset.id;
     switch (act) {
       case 'menu': { const m = $('mobileMenu'); m.classList.toggle('open'); b.setAttribute('aria-expanded', m.classList.contains('open') ? 'true' : 'false'); break; }
-      case 'book-now': goHome('book'); break;
+      case 'book-now': bookModal(); break;
       case 'contact': contactModal(state.bookings.find(x => x.id === id) || null); break;
-      case 'book-court': { const court = b.dataset.court || 'Court 1'; const date = ui.fullDate || todayISO(); contactModal(null, `Hi! I'd like to book ${court} on ${fmtDateLong(date)}.`); break; }
-      case 'open-contact': { const court = b.dataset.court || ''; const date = b.dataset.date || todayISO(); const time = b.dataset.time || ''; contactModal(null, `Hi! I'd like to book ${court} on ${fmtDateLong(date)} (${time}).`); break; }
+      case 'book-court': bookModal({ court: b.dataset.court || '' }); break;
+      case 'open-contact': bookModal({ court: b.dataset.court || '', date: b.dataset.date || '', start: b.dataset.start || '', end: b.dataset.end || '' }); break;
       case 'full-live': setLiveFull(!ui.liveFull); break;
       case 'full-day': { const dir = Number(b.dataset.dir); ui.fullDate = dir ? shiftISO(ui.fullDate || todayISO(), dir) : todayISO(); render(); break; }
       case 'sched-day': { const dir = Number(b.dataset.dir); ui.fullDate = dir ? shiftISO(ui.fullDate || todayISO(), dir) : todayISO(); render(); break; }
@@ -471,7 +758,7 @@
         ui.fullDate = d;
         render();
         const note = $('findNote');
-        const dayList = state.bookings.filter(x => x.date === d);
+        const dayList = publicBookings().filter(x => x.date === d);
         const when = ui.when;
         let msg = `Showing availability for ${fmtDateLong(d)}.`;
         if (dayList.length) msg += ` ${dayList.length} booking${dayList.length===1?'':'s'} on this date.`; else msg += ' No bookings yet on this date.';
@@ -482,11 +769,31 @@
       }
       case 'pick-date': ui.date = b.dataset.date || ''; render(); break;
       case 'photo': photoModal(b.dataset.src || '', b.querySelector('img')?.alt || 'Sideout Picklehub'); break;
+      case 'qr-view': openQr(b.dataset.src || ''); break;
       case 'photo-prev': photoStep(-1); break;
       case 'photo-next': photoStep(1); break;
       case 'print': window.print(); break;
       case 'booking-add': bookingModal(null); break;
       case 'booking-edit': bookingModal(state.bookings.find(x => x.id === id)); break;
+      case 'booking-approve': {
+        const x = state.bookings.find(v => v.id === id); if (!x) return;
+        const hadEmail = !!x.email;
+        commit('Approve booking', () => { state.bookings = state.bookings.map(v => v.id === id ? Object.assign({}, v, { approved: true, paid: (v.submitted && !v.paid) ? true : v.paid }) : v); });
+        if (cloud.on && hadEmail) {
+          await syncState();
+          await sendApprovalEmail(id);
+        } else {
+          toast(cloud.on ? 'Booking approved. No email address on this booking.' : 'Booking approved.');
+        }
+        break;
+      }
+      case 'booking-reject': {
+        const x = state.bookings.find(v => v.id === id); if (!x) return;
+        if (!(await ask('Reject booking?', 'Reject <b>' + esc(x.ticket || x.title || 'this booking') + '</b> and free the slot?', 'Reject'))) return;
+        commit('Reject booking', () => { state.bookings = state.bookings.filter(v => v.id !== id); });
+        toast('Booking rejected.');
+        break;
+      }
       case 'booking-del': { const x = state.bookings.find(v => v.id === id); if (!(await ask('Remove booking?', 'Remove <b>' + esc((x?x.court:'') + ' ' + (x?x.start:'') + '–' + (x?x.end:'')) + '</b>?', 'Remove'))) return; commit('Remove booking', () => { state.bookings = state.bookings.filter(v => v.id !== id); }); break; }
       case 'export-bookings': exportBookingsCSV(); break;
       case 'backup': download('sideout-schedule-backup-' + todayISO() + '.json', JSON.stringify(state, null, 2), 'application/json'); break;
@@ -508,6 +815,7 @@
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
+      if ($('qrLight') && $('qrLight').classList.contains('open')) { closeQr(); return; }
       if ($('modalBg').classList.contains('open')) { closeModal(false); return; }
       if (ui.liveFull && !document.fullscreenElement) setLiveFull(false);
     }
@@ -530,7 +838,7 @@
     const fd = $('findDate');
     if (fd) { fd.value = todayISO(); fd.min = todayISO(); }
     render();
-    initCloud();
+    initCloud().then(() => { if (cloud.on) checkPendingPayment(); });
     setInterval(() => { updateSyncPill(); renderHomeSchedule(); renderCourtCards(); if (ui.liveFull) renderFullBoard(); if (VIEW.page === 'dates') renderDates(); const sc=$('scheduleClock'); if(sc) sc.textContent = new Date().toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}); }, 15000);
   }
 

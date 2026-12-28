@@ -29,7 +29,7 @@
     <div class="tb-actions">
       <span class="pill sync-pill" id="syncPill" style="display:none"></span>
       <a class="btn btn--ghost tb-org no-print" href="#" data-nav="organizer" id="orgLink">Organizer</a>
-      <button class="btn btn--solid" type="button" data-act="contact">Book Now</button>
+      <button class="btn btn--solid" type="button" data-act="book-court">Book Now</button>
       <button class="icon-btn hamb" id="hamb" type="button" data-act="menu" aria-label="Menu" aria-expanded="false">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
@@ -313,6 +313,13 @@
 </footer>
 
 <div class="modal-bg no-print" id="modalBg" aria-hidden="true"><div class="modal" id="modal"></div></div>
+<div class="qr-light no-print" id="qrLight" aria-hidden="true" role="dialog" aria-label="Payment QR code">
+  <div class="qr-light__box">
+    <div class="qr-light__head"><b>GCash / Maya payment QR</b><button class="icon-btn qr-light__close" id="qrLightClose" type="button" aria-label="Close QR image">&#10005;</button></div>
+    <div class="qr-light__img-wrap"><img id="qrLightImg" src="qrpayment.jpeg" alt="GCash / Maya payment QR code"></div>
+    <p class="qr-light__cap muted small">Scan with GCash or Maya. Send the exact amount.</p>
+  </div>
+</div>
 <div class="toast no-print" id="toast" role="status" aria-live="polite"></div>
 
 <script src="engine.js"></script>

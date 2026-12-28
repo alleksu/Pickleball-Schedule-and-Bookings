@@ -24,7 +24,9 @@ Bookings autosave in the browser on that device (`localStorage` key `sideout_boo
 
 - **Live Board** updates automatically every 30 seconds: spotlights bookings happening now and up next, then lists today and future dates. It also shows the hourly court rates. Click **⛶ Full screen** for a venue board laid out like a court schedule: time rows and one column per court. Open hours show the price per hour, booked hours show the event name and time. Use **‹**, **›**, or **Today** to change the day. Press **Esc** or click **✕ Exit full screen** to go back.
 - **All Dates** filters by date, court, or search text; finished bookings can be shown or hidden.
-- **✉ Message us** (in the header or on any booking card) opens a window with the organizer's **Message via Facebook** button.
+- **Book Now / Book a court / tap an open slot** opens the self-service booking flow: enter your name, mobile, court, date, and time → pay. With PayMongo set up (see below), tap **Pay online — GCash / Maya** to open a secure PayMongo payment page. The ticket appears when the customer returns to the site. Without PayMongo, scan the **GCash / Maya** payment QR (`qrpayment.jpeg`) and tap **I sent it via QR** (manual). A random ticket ID (e.g. `SP-ABC-12345`) with all booking details is generated, and you can copy or download the ticket to present at the counter.
+- **Approval:** a customer booking is never confirmed automatically. It stays out of the public schedule and appears on the **Organizer** tab under **Pending approval**, with its ticket ID. The organizer taps **Approve** to show it on the schedule, or **Reject** to free the slot. Until then, the customer's ticket shows **Waiting for organizer approval**.
+- **✉ Message us** (in the "Message Us" card, footer, or booking list) opens a window with the organizer's **Message via Facebook** button and the **GCash / Maya** payment QR.
 
 The Facebook page link is pre-filled with the Sideout Pickle Hub page (`https://www.facebook.com/people/Sideout-Pickle-Hub/61598148533946/`). Change it on the **Organizer** tab under **Contact links** if needed.
 
@@ -39,6 +41,7 @@ The Facebook page link is pre-filled with the Sideout Pickle Hub page (`https://
 
 - **Contact links**
   - Facebook page URL: must start with `https://` and opens directly.
+  - GCash / Maya QR image: filename or URL shown in the booking/message modal (defaults to `qrpayment.jpeg`).
 - **Manage bookings**
   - Add/edit/delete bookings by date, start/end time, court (Court 1 or Court 2), event/teams, and notes.
   - Overlapping bookings on the same court and date are blocked; back-to-back slots are allowed.
@@ -72,6 +75,48 @@ Steps:
 5. Add bookings on the **Organizer** tab. Open the site on another device or browser and the same bookings appear. The page checks for new data every 15 seconds and when it loads.
 
 Offline use still works. When you open `index.html` from `file://`, or when the function is not reachable, the badge shows **This device only** and bookings save in `localStorage` as before.
+
+## Online payments with PayMongo (optional)
+
+Accept GCash, Maya, QR Ph, and card payments through one hosted PayMongo payment page. No setup fee and no monthly fee; PayMongo charges a small percent on each successful payment (about 2.23% for GCash and 1.79% for Maya, plus VAT on the fee).
+
+Files used for this:
+
+- `netlify/functions/pay.mjs` — at `/api/pay`. `POST` checks the slot, saves a pending booking, creates a PayMongo Payment Link, and returns its checkout URL. `GET ?status=<booking id>` returns `pending`, `paid`, `expired`, or `missing`.
+- `netlify/functions/webhook.mjs` — at `/api/webhook`. Receives PayMongo's `link.payment.paid` event, checks the signature, and marks the booking paid.
+
+Steps:
+
+1. Create a PayMongo account at `https://dashboard.paymongo.com/signup` and activate GCash/Maya in the PayMongo dashboard. Use test keys first.
+2. In Netlify → **Site settings → Environment variables**, add `PAYMONGO_SECRET_KEY` (your PayMongo secret key, `sk_test_...` or `sk_live_...`). Redeploy. The payment step now shows **Pay online — GCash / Maya**.
+3. In the PayMongo dashboard → **Settings → Webhooks**, add endpoint `https://YOUR-SITE.netlify.app/api/webhook` and choose the event `link.payment.paid` (also tick `payment.paid` if shown). PayMongo shows the endpoint's **webhook secret**.
+4. Add `PAYMONGO_WEBHOOK_SECRET` in Netlify with that value, then redeploy again. Without it the webhook rejects every call with 401.
+5. Test a booking with a test key, then switch both PayMongo keys to live when ready.
+
+How the flow works:
+
+- Tapping **Pay online** creates a booking with `paid: false, approved: false` and redirects the browser to the PayMongo payment page. An unpaid link holds the slot for 15 minutes only.
+- When PayMongo confirms payment, the webhook sets `paid: true`. The booking is still not approved.
+- The customer's browser returns to the site, checks the status for up to 60 seconds, and shows the ticket with **Waiting for organizer approval**.
+- The booking appears on the **Organizer** tab under **Pending approval**, with its ticket ID. **Approve** sets `approved: true`; the booking then shows on the public schedule as **Booked · Paid**. **Reject** removes it and frees the slot.
+- The QR + **I sent it via QR** button stays as a manual fallback. Those bookings also wait under **Pending approval**; approving them marks them paid.
+
+### Confirmation email on approval (Gmail)
+
+When the organizer taps **Approve** and the booking has an email address, the site sends a confirmation email with the ticket ID, court, date, time, amount, and payment status. It uses the site's Gmail account, so no paid email service is needed.
+
+Setup:
+
+1. Turn on 2-Step Verification for the Gmail account (myaccount.google.com/security).
+2. Create an **App password**: Google Account → Security → App passwords (choose "Other", name it Sideout). Copy the 16-character password.
+3. In Netlify → Site configuration → Environment variables, add:
+   - `GMAIL_USER` = the full Gmail address (e.g. `sideoutpicklehub@gmail.com`)
+   - `GMAIL_APP_PASSWORD` = the 16-character app password (use a Netlify secret)
+   - optional `GMAIL_FROM_NAME` = sender name (default: the site title)
+4. Redeploy.
+
+Notes: Gmail limits the account to about 500 emails per day. The `From` address is always `GMAIL_USER`. If a customer gave no email, no email is sent. Each booking gets one email; approving again does not resend it.
+- Never put the secret keys in `app.js` or any file. Keep them only in Netlify environment variables.
 
 Notes:
 - First visit after deploy: if the cloud store is empty, the site uploads any bookings saved in that browser.
