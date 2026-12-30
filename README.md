@@ -1,6 +1,6 @@
 # Sideout Picklehub Court Schedule & Booking Board
 
-An offline-ready, audience-friendly court booking board. Visitors see what is scheduled **now**, what is **up next**, and all **future dates**, and can message the organizer through their Facebook page. No install or scoring.
+An ready, audience-friendly court booking board. Visitors see what is scheduled **now**, what is **up next**, and all **future dates**, and can message the organizer through their Facebook page. No install or scoring. 
 
 ## Files
 
