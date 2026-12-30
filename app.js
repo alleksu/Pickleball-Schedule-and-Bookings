@@ -50,7 +50,12 @@
     if (!s.contact.facebook) s.contact.facebook = 'https://www.facebook.com/people/Sideout-Pickle-Hub/61598148533946/';
     if (!s.contact.qr) s.contact.qr = 'qrpayment.jpeg';
     s.bookings = Array.isArray(s.bookings) ? s.bookings : [];
-    s.bookings.forEach(b => { b.id = b.id || E.uid('b'); });
+    s.bookings.forEach(b => {
+      b.id = b.id || E.uid('b');
+      b.proof = typeof b.proof === 'string' ? b.proof : '';
+      b.proofName = typeof b.proofName === 'string' ? b.proofName : '';
+      b.proofType = typeof b.proofType === 'string' ? b.proofType : '';
+    });
     return s;
   }
   function defaultState() { return normalize({ version: 1, published: false, date: todayISO(), bookings: [], updatedAt: Date.now() }); }
@@ -244,7 +249,7 @@
   function showTicket(b) {
     const fb = fbUrl();
     const ok = b.approved !== false;
-    openModal(`<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>${ok ? 'Confirmed' : 'Pending'}</span><h2>${ok ? 'Payment successful' : 'Booking submitted'}</h2></div><button class="btn btn--ghost btn--sm" data-modal="close">✕</button></div>
+    openModal(`<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>${ok ? 'Confirmed' : 'Pending'}</span><h2>${ok ? 'Payment successful' : 'Booking submitted'}</h2></div><button class="btn btn--ghost btn--sm" data-modal="close" aria-label="Close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <div class="ticket-done"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg><div><b>${ok ? 'Your court is booked!' : 'Waiting for organizer approval'}</b><span>${ok ? 'Present this ticket at the counter.' : 'The organizer will confirm your slot. Keep this ticket ID.'}</span></div></div>
       <div class="ticket">
         <div class="ticket__top"><span class="small muted">TICKET ID</span><b class="ticket__id">${esc(b.ticket)}</b><button class="btn btn--ghost btn--sm" type="button" id="cbCopy">Copy ID</button></div>
@@ -285,12 +290,12 @@
     const g = GALLERY[photoIndex]; if (!g) return;
     const m = $('modal');
     m.classList.add('modal--lightbox');
-    openModal(`<div class="lightbox-head"><span class="small muted">${photoIndex + 1} / ${GALLERY.length}</span><button class="icon-btn" type="button" data-modal="close" aria-label="Close photo">&#10005;</button></div>
+    openModal(`<div class="lightbox-head"><span class="small muted">${photoIndex + 1} / ${GALLERY.length}</span><button class="icon-btn" type="button" data-modal="close" aria-label="Close photo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <div class="lightbox-stage"><button class="lightbox-arrow lightbox-arrow--prev" type="button" data-act="photo-prev" aria-label="Previous photo">&#8249;</button><img class="lightbox-img" src="${esc(g.src)}" alt="${esc(g.alt)}"><button class="lightbox-arrow lightbox-arrow--next" type="button" data-act="photo-next" aria-label="Next photo">&#8250;</button></div>
       <div class="lightbox-caption">${esc(g.alt)}</div>`);
     m.classList.add('modal--lightbox');
   }
-  function ask(title, body, okLabel) { return new Promise(resolve => { openModal(`<div class="modal-head"><h2>${esc(title)}</h2><button class="btn btn--ghost btn--sm" data-modal="close">✕</button></div><p>${body}</p><div class="row end" style="margin-top:16px"><button class="btn btn--ghost" data-modal="cancel">Cancel</button><button class="btn btn--solid" data-modal="confirm">${esc(okLabel||'Continue')}</button></div>`); $('modal')._resolve = resolve; }); }
+  function ask(title, body, okLabel) { return new Promise(resolve => { openModal(`<div class="modal-head"><h2>${esc(title)}</h2><button class="btn btn--ghost btn--sm" data-modal="close" aria-label="Close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><p>${body}</p><div class="row end" style="margin-top:16px"><button class="btn btn--ghost" data-modal="cancel">Cancel</button><button class="btn btn--solid" data-modal="confirm">${esc(okLabel||'Continue')}</button></div>`); $('modal')._resolve = resolve; }); }
   function fieldsHtml(items) { return items.map(f => { const id='f_'+f.k, val=f.v==null?'':f.v; if (f.type==='select') return `<div class="field"><label for="${id}">${esc(f.l)}</label><select id="${id}" name="${f.k}" ${f.attr||''}>${f.opts.map(o=>`<option value="${esc(o[0])}" ${String(val)===String(o[0])?'selected':''}>${esc(o[1])}</option>`).join('')}</select></div>`; return `<div class="field"><label for="${id}">${esc(f.l)}</label><input id="${id}" name="${f.k}" type="${f.type||'text'}" value="${esc(val)}" ${f.attr||''}></div>`; }).join(''); }
   function formData(root) { const o={}; root.querySelectorAll('[name]').forEach(el=>{ o[el.name] = el.type==='checkbox'?el.checked:el.value; }); return o; }
   function download(name, text, type) { const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:type||'text/plain'})); a.download=name; a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
@@ -312,7 +317,7 @@
     const qr = String(c.qr || 'qrpayment.jpeg').trim();
     const hasAny = !!fb;
     const contextLine = ctx ? `<p class="muted" style="margin:0 0 12px">${esc(ctx)}</p>` : '';
-    openModal(`<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>Book / Message</span><h2>${esc(b ? 'Message about this booking' : 'Message us')}</h2></div><button class="btn btn--ghost btn--sm" data-modal="close">✕</button></div>
+    openModal(`<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>Book / Message</span><h2>${esc(b ? 'Message about this booking' : 'Message us')}</h2></div><button class="btn btn--ghost btn--sm" data-modal="close" aria-label="Close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       ${contextLine}
       ${b ? `<div class="panel-card" style="margin:0 0 14px;padding:16px"><div class="booking-time" style="font-size:20px">${esc(fmtTime12(b.start))}–${esc(fmtTime12(b.end))} <span class="muted" style="font-size:14px;font-family:var(--body);font-weight:600">${esc(b.court)}</span></div><div class="booking-meta">${esc(b.date)}${b.title ? ' · '+esc(b.title) : ''}</div></div>` : ''}
       ${hasAny ? `<div class="contact-stack">
@@ -335,8 +340,22 @@
       name: '', phone: '', email: '',
       date: pre.date || ui.fullDate || today,
       court: pre.court && COURTS.includes(pre.court) ? pre.court : COURTS[0],
-      start: pre.start || '09:00', end: pre.end || '10:00', notes: ''
+      start: pre.start || '09:00', end: pre.end || '10:00', notes: '',
+      proof: '', proofName: '', proofType: ''
     };
+
+    function readProofFile(file) {
+      return new Promise((resolve, reject) => {
+        if (!file) { resolve(null); return; }
+        const okType = /^image\//.test(file.type) || file.type === 'application/pdf';
+        if (!okType) { reject(new Error('Use an image or PDF for proof of payment.')); return; }
+        if (file.size > 2 * 1024 * 1024) { reject(new Error('Proof of payment must be 2 MB or smaller.')); return; }
+        const r = new FileReader();
+        r.onload = () => resolve({ data: String(r.result || ''), name: String(file.name || 'proof'), type: String(file.type || '') });
+        r.onerror = () => reject(new Error('Could not read the proof file.'));
+        r.readAsDataURL(file);
+      });
+    }
     const timeOptions = (selected, from, to) => {
       const vals = [];
       for (let h = from; h <= to; h++) vals.push(String(h).padStart(2, '0') + ':00');
@@ -346,7 +365,7 @@
     };
 
     function showDetails() {
-      openModal(`<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>Book a court</span><h2>Reserve your slot</h2></div><button class="btn btn--ghost btn--sm" data-modal="close">✕</button></div>
+      openModal(`<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>Book a court</span><h2>Reserve your slot</h2></div><button class="btn btn--ghost btn--sm" data-modal="close" aria-label="Close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
         <form id="customerBookingForm" class="form-grid">
           <div class="field"><label for="cbName">Full name</label><input id="cbName" name="name" value="${esc(draft.name)}" placeholder="Your full name" required autocomplete="name"></div>
           <div class="field"><label for="cbPhone">Mobile number</label><input id="cbPhone" name="phone" type="tel" value="${esc(draft.phone)}" placeholder="09XX XXX XXXX" required autocomplete="tel"></div>
@@ -387,19 +406,28 @@
     function showPayment() {
       const qr = String((state.contact || {}).qr || 'qrpayment.jpeg').trim();
       const fb = fbUrl();
-      openModal(`<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>Payment</span><h2>Pay via GCash / Maya</h2></div><button class="btn btn--ghost btn--sm" data-modal="close">✕</button></div>
+      openModal(`<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>Payment</span><h2>Pay via GCash / Maya</h2></div><button class="btn btn--ghost btn--sm" data-modal="close" aria-label="Close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
         <div class="pay-grid ${qr ? '' : 'pay-grid--single'}">
           <div class="pay-main">
             <div class="panel-card" style="margin:0 0 14px;padding:14px">
-              <div class="booking-time" style="font-size:18px">${esc(draft.court)} · ${esc(fmtDateShort(draft.date))}</div>
-              <div class="booking-meta">${esc(fmtTime12(draft.start))}–${esc(fmtTime12(draft.end))} (${esc(E.durationLabel(draft.start, draft.end))}) · ${esc(draft.name)}</div>
+              <div class="booking-time" style="font-size:18px">${esc(draft.court)} � ${esc(fmtDateShort(draft.date))}</div>
+              <div class="booking-meta">${esc(fmtTime12(draft.start))}-${esc(fmtTime12(draft.end))} (${esc(E.durationLabel(draft.start, draft.end))}) � ${esc(draft.name)}</div>
               <div class="pay-due"><span>Amount to send</span><b>PHP ${E.price(draft.start, draft.end).toLocaleString('en-US')}</b></div>
             </div>
             <ol class="pay-steps">
-              ${payOnline ? '<li>Tap <b>Pay online</b> to open the secure PayMongo page. Pay with GCash or Maya there.</li><li>Or scan the QR code on the side and send the exact amount.</li><li>Your slot is confirmed when the payment goes through.</li>' : '<li>Open GCash or Maya and scan the QR code.</li><li>Send the exact amount shown above.</li><li>Tap <b>I have paid</b> to reserve your slot.</li>'}
+              ${payOnline ? '<li>Tap <b>Pay online</b> to open the secure PayMongo page. Pay with GCash or Maya there.</li><li>Or scan the QR code on the side and send the exact amount.</li><li>Upload your payment screenshot/reference, then tap <b>I sent it via QR</b>.</li>' : '<li>Open GCash or Maya and scan the QR code.</li><li>Send the exact amount shown above.</li><li>Upload your payment screenshot/reference, then tap <b>I have paid</b>.</li>'}
             </ol>
-            <p class="muted small" style="margin:12px 0 0">${payOnline ? 'Online payment is confirmed automatically.' : 'Your slot is reserved after you confirm the payment.'}</p>
-            <div class="row end" style="margin-top:16px"><button class="btn btn--ghost" type="button" id="cbBack">Back</button>${payOnline ? '<button class="btn btn--ghost" type="button" id="cbPaid">I sent it via QR</button><button class="btn btn--solid" type="button" id="cbPayOnline">Pay online — GCash / Maya</button>' : '<button class="btn btn--solid" type="button" id="cbPaid">I have paid — confirm booking</button>'}</div>
+            <div class="proof-upload" id="cbProofZone">
+              <div class="proof-upload__head">Proof of payment</div>
+              <input id="cbProof" class="proof-upload__input" type="file" accept="image/*,.pdf">
+              <label class="proof-upload__box" for="cbProof">
+                <span class="proof-upload__ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M20 16v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2"/></svg></span>
+                <span class="proof-upload__txt"><b>Upload your receipt or screenshot</b><span>Tap to choose a file, or drop it here. JPG, PNG or PDF, max 2 MB.</span></span>
+              </label>
+              <div id="cbProofPreview" class="proof-preview" aria-live="polite"></div>
+            </div>
+            <p class="muted small" style="margin:12px 0 0">${payOnline ? 'Online payment is confirmed automatically. QR payments need organizer approval.' : 'Your slot is reserved after you confirm the payment.'}</p>
+            <div class="row end" style="margin-top:16px"><button class="btn btn--ghost" type="button" id="cbBack">Back</button>${payOnline ? '<button class="btn btn--ghost" type="button" id="cbPaid">I sent it via QR</button><button class="btn btn--solid" type="button" id="cbPayOnline">Pay online - GCash / Maya</button>' : '<button class="btn btn--solid" type="button" id="cbPaid">I have paid - confirm booking</button>'}</div>
             ${fb ? `<p class="muted small pay-help">Need help? <a href="${esc(fb)}" target="_blank" rel="noopener">Message us on Facebook</a></p>` : ''}
           </div>
           ${qr ? `<aside class="pay-side">
@@ -412,6 +440,36 @@
         </div>`);
       $('modal').classList.add('modal--pay');
       $('cbBack').onclick = showDetails;
+      const proofZone = $('cbProofZone'), proofInput = $('cbProof'), proofPrev = $('cbProofPreview');
+      const renderProof = () => {
+        if (!proofPrev || !proofZone) return;
+        if (!draft.proof) {
+          proofZone.classList.remove('has-file');
+          proofPrev.innerHTML = '';
+          return;
+        }
+        proofZone.classList.add('has-file');
+        const isImg = /^image\//.test(draft.proofType);
+        const kb = Math.max(1, Math.round((draft.proof.length * 0.75) / 1024));
+        proofPrev.innerHTML = `<div class="proof-file">${isImg ? `<img class="proof-thumb" src="${esc(draft.proof)}" alt="Payment proof preview">` : '<div class="proof-doc">PDF</div>'}<div class="proof-file__meta"><b>${esc(draft.proofName || 'Proof of payment')}</b><span class="muted small">Attached · ${kb} KB</span></div><div class="proof-file__acts"><label class="btn btn--ghost btn--sm" for="cbProof">Replace</label><button class="btn btn--ghost btn--sm proof-remove" type="button" id="cbProofRemove">Remove</button></div></div>`;
+        const rm = $('cbProofRemove');
+        if (rm) rm.onclick = () => { draft.proof = ''; draft.proofName = ''; draft.proofType = ''; proofInput.value = ''; renderProof(); };
+      };
+      const handleProof = async file => {
+        if (!file) return;
+        try {
+          const res = await readProofFile(file);
+          if (res) { draft.proof = res.data; draft.proofName = res.name; draft.proofType = res.type; renderProof(); }
+        } catch (err) {
+          toast((err && err.message) || 'Could not read the proof file.', true);
+          proofInput.value = '';
+        }
+      };
+      proofInput.onchange = () => handleProof(proofInput.files && proofInput.files[0]);
+      proofZone.addEventListener('dragover', e => { e.preventDefault(); proofZone.classList.add('is-drag'); });
+      proofZone.addEventListener('dragleave', () => proofZone.classList.remove('is-drag'));
+      proofZone.addEventListener('drop', e => { e.preventDefault(); proofZone.classList.remove('is-drag'); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) handleProof(f); });
+      renderProof();
       const onlineBtn = $('cbPayOnline');
       if (onlineBtn) onlineBtn.onclick = async () => {
         if (onlineBtn.disabled) return;
@@ -433,14 +491,16 @@
       $('cbPaid').onclick = async () => {
         const conflict = E.bookingConflict(activeBookings(), draft);
         if (conflict) { toast('That slot was just booked. Please pick another time.', true); showDetails(); return; }
+        if (!draft.proof) { toast('Please upload proof of payment before confirming.', true); return; }
         const booking = {
           id: E.uid('b'), date: draft.date, court: draft.court, start: draft.start, end: draft.end,
           title: draft.name, name: draft.name, phone: draft.phone, email: draft.email, notes: draft.notes,
-          ticket: ticketID(), paid: false, approved: false, submitted: true, payment: 'GCash / Maya QR', amount: E.price(draft.start, draft.end), createdAt: Date.now()
+          ticket: ticketID(), paid: false, approved: false, submitted: true, payment: 'GCash / Maya QR', amount: E.price(draft.start, draft.end), createdAt: Date.now(),
+          proof: draft.proof, proofName: draft.proofName, proofType: draft.proofType
         };
         const btn = $('cbPaid'); btn.disabled = true; btn.textContent = 'Confirming...';
         const ok = await submitBooking(booking);
-        if (!ok) { btn.disabled = false; btn.textContent = 'I have paid — confirm booking'; return; }
+        if (!ok) { btn.disabled = false; btn.textContent = payOnline ? 'I sent it via QR' : 'I have paid - confirm booking'; return; }
         showTicket(ok);
       };
     }
@@ -452,7 +512,7 @@
     const isNew = !b;
     b = b || { id: E.uid('b'), date: ui.fullDate || ui.date || todayISO(), court: COURTS[0], start: '09:00', end: '10:00', title: '', notes: '' };
     const courtOpts = (COURTS.includes(b.court) ? COURTS : COURTS.concat(b.court)).map(c => [c,c]);
-    openModal(`<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>Organizer</span><h2>${isNew ? 'Add' : 'Edit'} booking</h2></div><button class="btn btn--ghost btn--sm" data-modal="close">✕</button></div>
+    openModal(`<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>Organizer</span><h2>${isNew ? 'Add' : 'Edit'} booking</h2></div><button class="btn btn--ghost btn--sm" data-modal="close" aria-label="Close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <form id="bookingForm" class="form-grid">
         ${fieldsHtml([{k:'date',l:'Date',type:'date',v:b.date,attr:'required'},{k:'court',l:'Court',type:'select',v:b.court,attr:'required',opts:courtOpts},{k:'start',l:'Start',type:'time',v:b.start,attr:'required'},{k:'end',l:'End',type:'time',v:b.end,attr:'required'},{k:'title',l:'Event / teams',v:b.title,attr:'placeholder="Open play, Team A vs Team B"'},{k:'notes',l:'Notes',v:b.notes,attr:'placeholder="Optional"'}])}
         <div class="full"><p class="muted small" style="margin:4px 0">One-hour and back-to-back slots allowed. Rates: 6:00–16:00 = PHP 300/hr, 16:00–24:00 = PHP 350/hr.</p><p id="priceEst" style="font-weight:700;margin:6px 0 0"></p></div>
@@ -487,7 +547,7 @@
     download('sideout-schedule.html', html, 'text/html'); toast('Published read-only sideout-schedule.html');
   }
   function restoreModal() {
-    openModal(`<div class="modal-head"><h2>Restore backup JSON</h2><button class="btn btn--ghost btn--sm" data-modal="close">✕</button></div><div class="field"><label for="restoreFile">Choose backup file</label><input id="restoreFile" type="file" accept="application/json,.json"></div><div class="row end" style="margin-top:12px"><button class="btn btn--ghost" data-modal="close">Cancel</button></div>`);
+    openModal(`<div class="modal-head"><h2>Restore backup JSON</h2><button class="btn btn--ghost btn--sm" data-modal="close" aria-label="Close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="field"><label for="restoreFile">Choose backup file</label><input id="restoreFile" type="file" accept="application/json,.json"></div><div class="row end" style="margin-top:12px"><button class="btn btn--ghost" data-modal="close">Cancel</button></div>`);
     $('restoreFile').onchange = e => { const file=e.target.files[0]; if(!file) return; const r=new FileReader(); r.onload=()=>{ try { const s=normalize(JSON.parse(r.result)); s.published=false; commit('Restore backup', ()=>{ state=s; }); closeModal(); toast('Backup restored.'); } catch(err){ toast('Invalid backup file.', true); } }; r.readAsText(file); };
   }
 
@@ -573,7 +633,7 @@
             <button class="date-nav-btn" type="button" data-act="full-day" data-dir="1" aria-label="Next day">&#8250;</button>
             <button class="date-nav-today" type="button" data-act="full-day" data-dir="0">Today</button>
           </div>
-          <div class="fs-right"><span class="pill pill--soft" id="fullClock"></span><button class="btn btn--ghost btn--sm" type="button" data-act="full-live">✕ Exit full screen</button></div>
+          <div class="fs-right"><span class="pill pill--soft" id="fullClock"></span><button class="btn btn--ghost btn--sm" type="button" data-act="full-live"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg> Exit full screen</button></div>
         </div>
         <div class="schedule-shell fs-grid-shell">
           <div class="schedule-grid-wrap"><table class="schedule-grid fs-grid"><thead><tr><th class="time-col">Time</th>${courts.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>
@@ -678,7 +738,7 @@
             <td>${esc(b.court)}</td><td>${esc(b.date)}</td>
             <td><b>${esc(fmtTime12(b.start))}–${esc(fmtTime12(b.end))}</b><div class="muted small">${esc(E.durationLabel(b.start,b.end))}</div></td>
             <td><b>PHP ${Number(b.amount || E.price(b.start,b.end)).toLocaleString('en-US')}</b></td>
-            <td>${esc(b.payment || 'GCash / Maya QR')}<div class="muted small">${b.paid ? 'Paid' : 'Payment to verify'}</div></td>
+            <td>${esc(b.payment || 'GCash / Maya QR')}<div class="muted small">${b.paid ? 'Paid' : 'Payment to verify'}</div>${b.proof ? `<div style="margin-top:6px"><button class="btn btn--ghost btn--sm" type="button" data-act="proof-view" data-id="${b.id}">View proof</button></div>` : '<div class="muted small" style="margin-top:6px">No proof uploaded</div>'}</td>
             <td class="no-print"><div class="row"><button class="btn btn--solid btn--sm" data-act="booking-approve" data-id="${b.id}">Approve</button><button class="btn btn--ghost btn--sm" data-act="booking-reject" data-id="${b.id}" style="color:#d94a4a">Reject</button></div></td>
           </tr>`).join('')}</tbody></table></div>
         </div>` : ''}
@@ -693,7 +753,7 @@
               ${auth.required ? '<button class="btn btn--ghost btn--sm" data-act="lock-organizer">Lock organizer</button>' : ''}
             </div></div>
           ${all.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Time</th><th>Court</th><th>Event</th><th>Notes</th><th>Status</th><th class="no-print">Actions</th></tr></thead><tbody>${all.map(b=>`<tr class="${E.status(b, now)}${conflicts.has(b.id)?' conflict':''}">
-            <td>${esc(b.date)}</td><td><b>${esc(b.start)}–${esc(b.end)}</b><div class="muted small">${esc(E.durationLabel(b.start,b.end))}${E.price(b.start,b.end)?' · '+esc(E.priceLabel(b.start,b.end)):''}</div></td><td>${esc(b.court)}</td><td><b>${esc(b.title||'Court booking')}</b>${b.ticket?`<div class="muted small">${esc(b.ticket)}${b.phone?' · '+esc(b.phone):''}${b.paid?' · Paid':''}</div>`:''}${conflicts.has(b.id)?'<div style="color:#d94a4a;font-size:12px;font-weight:700">Conflict</div>':''}</td><td class="muted">${esc(b.notes||'')}</td><td>${b.approved === false ? '<span class="pill upcoming">Pending approval</span>' : statusPill(b, now)}</td>
+            <td>${esc(b.date)}</td><td><b>${esc(b.start)}–${esc(b.end)}</b><div class="muted small">${esc(E.durationLabel(b.start,b.end))}${E.price(b.start,b.end)?' · '+esc(E.priceLabel(b.start,b.end)):''}</div></td><td>${esc(b.court)}</td><td><b>${esc(b.title||'Court booking')}</b>${b.ticket?`<div class="muted small">${esc(b.ticket)}${b.phone?' · '+esc(b.phone):''}${b.paid?' · Paid':''}</div>`:''}${b.proof?`<div style="margin-top:6px"><button class="btn btn--ghost btn--sm" type="button" data-act="proof-view" data-id="${b.id}">View proof</button></div>`:''}${conflicts.has(b.id)?'<div style="color:#d94a4a;font-size:12px;font-weight:700">Conflict</div>':''}</td><td class="muted">${esc(b.notes||'')}</td><td>${b.approved === false ? '<span class="pill upcoming">Pending approval</span>' : statusPill(b, now)}</td>
             <td class="no-print"><div class="row"><button class="btn btn--ghost btn--sm" data-act="booking-edit" data-id="${b.id}">Edit</button><button class="btn btn--ghost btn--sm" data-act="booking-del" data-id="${b.id}" style="color:#d94a4a">Delete</button></div></td>
           </tr>`).join('')}</tbody></table></div>` : '<div class="empty">No bookings yet. Add one to get started.</div>'}
         </div>
@@ -776,7 +836,18 @@
       case 'print': window.print(); break;
       case 'booking-add': bookingModal(null); break;
       case 'booking-edit': bookingModal(state.bookings.find(x => x.id === id)); break;
-      case 'booking-approve': {
+      case 'proof-view': {
+          const pb = state.bookings.find(x => x.id === id);
+          if (!pb || !pb.proof) { toast('No proof of payment attached.', true); break; }
+          const isImg = /^image\//.test(pb.proofType) || /^data:image\//.test(pb.proof);
+          openModal('<div class="modal-head"><div><span class="eyebrow"><span class="dot"></span>Payment proof</span><h2>' + esc(pb.name || pb.title || 'Booking') + '</h2></div><button class="btn btn--ghost btn--sm" data-modal="close" aria-label="Close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>' +
+            '<div class="proof-view">' + (isImg ? '<img src="' + esc(pb.proof) + '" alt="Proof of payment" class="proof-view__img">' : '<div class="proof-doc" style="padding:28px">PDF proof attached</div>') +
+              '<div class="proof-view__meta"><b>' + esc(pb.proofName || 'Proof of payment') + '</b><span class="muted small">' + esc(pb.ticket || '') + '</span></div>' +
+            '</div>' +
+            '<div class="row end" style="margin-top:14px"><a class="btn btn--ghost btn--sm" href="' + esc(pb.proof) + '" download="' + esc(pb.proofName || ('proof-' + (pb.ticket || pb.id))) + '">Download</a><button class="btn btn--solid btn--sm" data-modal="close">Close</button></div>');
+          break;
+        }
+        case 'booking-approve': {
         const x = state.bookings.find(v => v.id === id); if (!x) return;
         const hadEmail = !!x.email;
         commit('Approve booking', () => { state.bookings = state.bookings.map(v => v.id === id ? Object.assign({}, v, { approved: true, paid: (v.submitted && !v.paid) ? true : v.paid }) : v); });

@@ -20,7 +20,8 @@
 
   function minutes(time) {
     const m = /^(\d{1,2}):(\d{2})$/.exec(String(time || '').trim());
-    return m && +m[1] < 24 && +m[2] < 60 ? (+m[1]) * 60 + (+m[2]) : -1;
+    const h = m ? +m[1] : -1, mi = m ? +m[2] : -1;
+    return m && mi < 60 && (h < 24 || (h === 24 && mi === 0)) ? h * 60 + mi : -1;
   }
 
   function duration(start, end) {

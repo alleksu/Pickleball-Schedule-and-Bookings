@@ -17,11 +17,14 @@ const json = (data, status) =>
 const str = (v, max) => String(v == null ? '' : v).slice(0, max);
 const minutes = time => {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(time || '').trim());
-  return m && +m[1] < 24 && +m[2] < 60 ? (+m[1]) * 60 + (+m[2]) : -1;
+  const h = m ? +m[1] : -1, mi = m ? +m[2] : -1;
+  return m && mi < 60 && (h < 24 || (h === 24 && mi === 0)) ? h * 60 + mi : -1;
 };
 
 function cleanBooking(b) {
   if (!b || typeof b !== 'object') return null;
+  const proof = str(b.proof, 3500000);
+  const proofOk = /^(data:image\/[a-z0-9.+-]+;base64,|data:application\/pdf;base64,)/i.test(proof) ? proof : '';
   return {
     id: str(b.id, 64) || 'b' + Math.random().toString(36).slice(2, 10),
     date: str(b.date, 10),
@@ -41,7 +44,10 @@ function cleanBooking(b) {
     approved: b.approved !== false,
     submitted: !!b.submitted,
     paymongoLinkId: str(b.paymongoLinkId, 80),
-    paymongoRef: str(b.paymongoRef, 80)
+    paymongoRef: str(b.paymongoRef, 80),
+    proof: proofOk,
+    proofName: str(b.proofName, 120),
+    proofType: str(b.proofType, 60)
   };
 }
 
