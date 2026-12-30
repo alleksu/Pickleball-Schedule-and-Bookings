@@ -294,7 +294,12 @@ export default async (req) => {
     await store.setJSON(SENT_KEY, next);
     return json({ ok: true, sent: true, to });
   } catch (e) {
-    return json({ error: 'Could not send the email.', detail: str(e && e.message, 160) }, 502);
+    const raw = str(e && e.message, 160);
+    console.error('notify failed:', raw);
+    let detail = raw || 'Could not send the email.';
+    if (/\(535\)|\(534\)/.test(raw)) detail = 'Gmail rejected the login (535). Check GMAIL_USER and use the 16-character App password in GMAIL_APP_PASSWORD, not the normal Gmail password.';
+    else if (/\(421\)|\(454\)|timeout|closed/i.test(raw)) detail = 'Gmail did not answer. Try again in a minute. (' + raw + ')';
+    return json({ error: 'Could not send the email.', detail }, 502);
   }
 };
 

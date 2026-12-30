@@ -177,9 +177,10 @@
       const r = await fetch('/api/notify', { method: 'POST', headers: { 'content-type': 'application/json', 'x-organizer-passcode': auth.code || '' }, body: JSON.stringify({ id }) });
       const j = await r.json().catch(() => null);
       if (r.ok) toast(j && j.already ? 'Booking approved. Confirmation email was already sent.' : 'Booking approved. Confirmation email sent.');
-      else if (r.status === 503) toast('Booking approved. Email is not set up yet.', true);
-      else toast('Booking approved. ' + ((j && j.error) || 'Could not send the email.'), true);
-    } catch (e) { toast('Booking approved. Could not send the email.', true); }
+      else if (r.status === 503) toast('Booking approved. Email is not set up yet. Check GMAIL_USER and GMAIL_APP_PASSWORD in Netlify, then redeploy.', true);
+      else if (r.status === 404 && !j) toast('Booking approved. The email function is not deployed yet. Push the code and redeploy the site.', true);
+      else toast('Booking approved. ' + ((j && (j.detail || j.error)) || 'Could not send the email.'), true);
+    } catch (e) { toast('Booking approved. Could not reach the email function.', true); }
   }
 
   function commit(label, fn) {
